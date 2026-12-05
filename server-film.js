@@ -4,7 +4,7 @@ console.log(`
 ========================================
 Muhammad Ra'id Dzaky       _ F5512520042
 Graselia Gaharu Palunsu    _ F5512520073
-Putri Alma Rizki
+Putri Alma Rizki           _ F5512520077
 ========================================
 `);
 
