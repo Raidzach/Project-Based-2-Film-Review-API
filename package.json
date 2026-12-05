@@ -1,0 +1,15 @@
+{
+  "name": "sistem-review-film-kelompok-1",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sistem Review Film menggunakan Node.js HTTP dan TMDB API",
+  "main": "server-film.js",
+  "scripts": {
+    "start": "node server-film.js",
+    "client": "node client-film.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "type": "commonjs"
+}

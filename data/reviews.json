@@ -1,0 +1,23 @@
+[
+  {
+    "id": 1,
+    "judulFilm": "Avengers Endgame (Updated)",
+    "namaReviewer": "Raid",
+    "rating": 5,
+    "komentar": "Keren Abiss!"
+  },
+  {
+    "id": 3,
+    "judulFilm": "Inception",
+    "namaReviewer": "Putri",
+    "rating": 5,
+    "komentar": "Film sci-fi terbaik!"
+  },
+  {
+    "id": 4,
+    "judulFilm": "Laskar Pelangi",
+    "namaReviewer": "Sela",
+    "rating": 4,
+    "komentar": "Film yang punya banyak kenangan"
+  }
+]
