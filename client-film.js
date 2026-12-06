@@ -54,6 +54,8 @@ function tampilkanMenu() {
     console.log('7. Mencari Film melalui TMDB API');
     console.log('8. Menampilkan Detail Film dari TMDB API');
     console.log('9. Login');
+    console.log('10. Menampilkan Film Populer dari TMDB API');
+    console.log('11. Menampilkan Cuaca Berdasarkan Kota (Open-Meteo)');
     console.log('0. Keluar');
     console.log('========================================');
 }
@@ -513,13 +515,73 @@ async function menuUtama() {
                 await loginClient();
                 break;
 
+            
+            case '10':
+                try {
+                    console.log('\n=== FILM POPULER DARI TMDB API ===');
+
+                    const hasil = await kirimRequest(
+                        'GET',
+                        '/tmdb/popular'
+                    );
+
+                    console.log('\n=== DAFTAR FILM POPULER ===');
+                    console.log('Status HTTP:', hasil.statusCode);
+
+                    if (hasil.statusCode === 200) {
+                        console.log(JSON.stringify(hasil.data, null, 2));
+                    } else {
+                        tampilkanKesalahanHTTP(
+                            hasil.statusCode,
+                            hasil.data
+                        );
+                    }
+                } catch (error) {
+                    console.log('\nTerjadi kesalahan:', error.message);
+                }
+                break;
+
+            case '11':
+                try {
+                    console.log('\n=== INFORMASI CUACA OPEN-METEO ===');
+
+                    const kota = await tanya(
+                        'Masukkan nama kota (contoh: Palu): '
+                    );
+
+                    if (!kota.trim()) {
+                        console.log('Nama kota tidak boleh kosong.');
+                        break;
+                    }
+
+                    const endpoint =
+                        '/weather?kota=' + encodeURIComponent(kota.trim());
+
+                    const hasil = await kirimRequest('GET', endpoint);
+
+                    console.log('\n=== HASIL INFORMASI CUACA ===');
+                    console.log('Status HTTP:', hasil.statusCode);
+
+                    if (hasil.statusCode === 200) {
+                        console.log(JSON.stringify(hasil.data, null, 2));
+                    } else {
+                        tampilkanKesalahanHTTP(
+                            hasil.statusCode,
+                            hasil.data
+                        );
+                    }
+                } catch (error) {
+                    console.log('\nTerjadi kesalahan:', error.message);
+                }
+                break;
+
             case '0':
                 console.log('\nTerima kasih telah menggunakan Sistem Review Film.');
                 berjalan = false;
                 break;
 
             default:
-                console.log('\nPilihan tidak valid. Silakan pilih angka 0-8.');
+                console.log('\nPilihan tidak valid. Silakan pilih angka 0-11.');
         }
     }
 
