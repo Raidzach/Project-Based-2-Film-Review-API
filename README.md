@@ -61,13 +61,15 @@ Aplikasi menerapkan beberapa mekanisme keamanan, yaitu:
 - API Key untuk memvalidasi akses ke API.
 - JWT untuk autentikasi pengguna.
 - Validasi token JWT pada endpoint yang memerlukan autentikasi.
+- Pengaturan masa berlaku token JWT.
 - Pembatasan akses endpoint admin berdasarkan role pengguna.
+- Password pengguna disimpan dalam bentuk hash menggunakan bcryptjs.
 
 ### 4. Hak Akses Pengguna
 
 Aplikasi memiliki dua role pengguna:
 
-- **User:** Mengakses fitur review film sesuai ketentuan autentikasi yang diterapkan.
+- **User:** Mengakses fitur review film sesuai ketentuan autentikasi dan hak akses yang diterapkan.
 - **Admin:** Memiliki akses ke endpoint khusus admin, termasuk melihat daftar pengguna.
 
 Endpoint admin hanya menampilkan informasi pengguna yang diperlukan dan tidak menampilkan password maupun password hash.
@@ -138,7 +140,7 @@ Keterangan:
 | `PORT` | Menentukan port server. Default aplikasi adalah 3000. |
 | `API_KEY` | API Key untuk validasi akses ke API. |
 | `JWT_SECRET` | Secret key untuk membuat dan memverifikasi token JWT. |
-| `JWT_EXPIRES_IN` | Menentukan masa berlaku token JWT. Default adalah 1 jam. |
+| `JWT_EXPIRES_IN` | Menentukan masa berlaku token JWT. |
 | `TMDB_API_KEY` | API Key untuk mengakses TMDB API. |
 
 Ganti nilai konfigurasi sesuai kebutuhan. Jangan membagikan file `.env` yang berisi secret atau API Key ke publik.
@@ -216,31 +218,158 @@ Field yang digunakan untuk menambahkan atau memperbarui review:
 
 Endpoint detail film TMDB juga menampilkan review lokal yang judulnya sesuai dengan judul film, jumlah review lokal, dan rata-rata rating lokal.
 
+## Dokumentasi Keamanan API
+
+Aplikasi menggunakan API Key dan JSON Web Token (JWT) untuk membatasi akses serta melakukan autentikasi dan otorisasi pengguna.
+
+### 1. API Key
+
+Setiap request ke API harus menyertakan API Key yang sesuai dengan konfigurasi server.
+
+Header yang digunakan:
+
+```http
+x-api-key: API_KEY_ANDA
+```
+
+Jika API Key tidak disertakan atau nilainya tidak valid, server akan menolak request dengan HTTP 401.
+
+Contoh respons berdasarkan pengujian:
+
+```json
+{
+  "error": "API Key tidak valid atau tidak ditemukan"
+}
+```
+
+### 2. Autentikasi JWT
+
+Pengguna melakukan login melalui endpoint:
+
+```http
+POST /login
+```
+
+Login menggunakan username dan password yang telah terdaftar. Password pengguna disimpan dalam bentuk hash menggunakan bcryptjs.
+
+Jika autentikasi berhasil, server memberikan token JWT yang digunakan untuk mengakses endpoint yang memerlukan autentikasi.
+
+Token dikirim melalui header Authorization dengan format:
+
+```http
+Authorization: Bearer TOKEN_JWT
+```
+
+Jika token tidak disertakan, server akan memberikan respons HTTP 401.
+
+Contoh respons:
+
+```json
+{
+  "error": "Token JWT tidak ditemukan"
+}
+```
+
+Token yang tidak valid atau telah kedaluwarsa juga akan ditolak dengan HTTP 401.
+
+Contoh respons:
+
+```json
+{
+  "error": "Token JWT tidak valid atau kedaluwarsa"
+}
+```
+
+### 3. Masa Berlaku Token JWT
+
+Token JWT memiliki masa berlaku yang ditentukan melalui environment variable `JWT_EXPIRES_IN`.
+
+Setelah masa berlaku token berakhir, token tidak dapat digunakan lagi untuk mengakses endpoint yang memerlukan autentikasi.
+
+Pengujian token kedaluwarsa dilakukan dengan membuat token JWT yang memiliki masa berlaku satu detik, kemudian mengirim request setelah token melewati masa berlakunya.
+
+Hasil pengujian menunjukkan server memberikan HTTP 401 dengan pesan:
+
+```json
+{
+  "error": "Token JWT tidak valid atau kedaluwarsa"
+}
+```
+
+Pengujian ini menunjukkan bahwa server dapat menolak token JWT yang telah kedaluwarsa.
+
+### 4. Role dan Authorization
+
+Aplikasi memiliki dua role pengguna:
+
+- `user`: pengguna biasa yang dapat mengakses fitur sesuai hak aksesnya.
+- `admin`: administrator yang memiliki hak akses ke endpoint khusus admin.
+
+Endpoint khusus admin:
+
+```http
+GET /admin/users
+```
+
+Endpoint tersebut hanya dapat diakses oleh pengguna dengan role admin.
+
+Jika pengguna biasa mencoba mengakses endpoint admin, server akan memberikan respons HTTP 403.
+
+Contoh respons berdasarkan pengujian:
+
+```json
+{
+  "error": "Anda tidak memiliki hak akses ke endpoint ini"
+}
+```
+
+Pengujian dilakukan dengan membandingkan akses menggunakan token JWT milik user dan admin. User ditolak saat mengakses endpoint admin, sedangkan admin dapat mengakses endpoint tersebut.
+
+### 5. Ringkasan Respons Keamanan
+
+| Status HTTP | Kondisi |
+|---|---|
+| 200 | Request berhasil |
+| 201 | Data berhasil dibuat |
+| 204 | Data berhasil dihapus tanpa mengembalikan isi respons |
+| 400 | Request atau data yang dikirim tidak valid |
+| 401 | API Key atau autentikasi JWT tidak valid |
+| 403 | Pengguna tidak memiliki hak akses |
+| 404 | Resource atau endpoint tidak ditemukan |
+
+Status HTTP digunakan untuk menunjukkan hasil request dan membantu client mengetahui apakah request berhasil atau ditolak oleh server.
+
 ## Pengujian API
 
-Pengujian endpoint dilakukan menggunakan Postman dengan beberapa skenario:
+Pengujian endpoint dilakukan menggunakan Postman dan PowerShell dengan beberapa skenario:
 
 1. Login menggunakan username dan password yang benar.
-2. Mengakses endpoint review menggunakan token JWT.
-3. Menambahkan review film baru.
-4. Mengakses endpoint tanpa token JWT.
-5. Mengakses endpoint menggunakan API Key yang salah.
-6. Mengakses endpoint menggunakan token JWT yang tidak valid.
-7. Menguji pembatasan akses user ke endpoint admin.
-8. Mengakses endpoint admin menggunakan akun dengan role admin.
-9. Menampilkan detail review berdasarkan ID.
-10. Memperbarui data review.
-11. Menghapus data review.
-12. Memastikan review yang telah dihapus tidak dapat ditemukan kembali.
+2. Login menggunakan password yang salah.
+3. Mengakses endpoint review menggunakan token JWT yang valid.
+4. Menambahkan review film baru.
+5. Mengakses endpoint tanpa API Key.
+6. Mengakses endpoint menggunakan API Key yang salah.
+7. Mengakses endpoint tanpa token JWT.
+8. Mengakses endpoint menggunakan token JWT yang tidak valid.
+9. Mengakses endpoint menggunakan token JWT yang telah kedaluwarsa.
+10. Menguji pembatasan akses user ke endpoint admin.
+11. Mengakses endpoint admin menggunakan akun dengan role admin.
+12. Menampilkan detail review berdasarkan ID.
+13. Memperbarui data review.
+14. Menghapus data review.
+15. Memastikan review yang telah dihapus tidak dapat ditemukan kembali.
+16. Menguji fitur pencarian film melalui TMDB API.
+17. Menguji fitur daftar film populer dan detail film melalui TMDB API.
 
-Pengujian dilakukan untuk memastikan endpoint berjalan sesuai fungsi serta mekanisme keamanan dan autentikasi dapat diterapkan dengan baik.
+Pengujian dilakukan untuk memastikan endpoint berjalan sesuai fungsi serta mekanisme keamanan, autentikasi, dan otorisasi dapat diterapkan dengan baik.
 
 ## Struktur Project
 
 ```text
 Project-Based-2-Film-Review-API/
 ├── data/
-│   └── reviews.json
+│   ├── reviews.json
+│   └── users.json
 ├── server-film.js
 ├── client-film.js
 ├── package.json
