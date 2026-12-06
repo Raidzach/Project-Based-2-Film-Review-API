@@ -11,14 +11,11 @@ Putri Alma Rizki
 const http = require('http');
 const fs = require('fs/promises');
 const path = require('path');
+const tmdb = require('./src/services/tmdb');
+const { cuacaByKota } = require('./src/services/weather');
 
 const PORT = 3000;
 const DATA_FILE = path.join(__dirname, 'data', 'reviews.json');
-
-// Konfigurasi TMDB (API key diambil dari environment variable TMDB_API_KEY)
-const TMDB_BASE = 'https://api.themoviedb.org/3';
-const TMDB_IMG = 'https://image.tmdb.org/t/p/w500';
-const TMDB_TIMEOUT_MS = 20000;
 
 // =========================================================================
 // HELPER RESPONS & DATA PERSISTENCE
@@ -189,80 +186,6 @@ async function hapusReview(req, res, id) {
 // HANDLER ENDPOINT (/tmdb)
 // =========================================================================
 
-async function panggilTMDB(endpoint, params = {}) {
-    const apiKey = process.env.TMDB_API_KEY;
-
-    if (!apiKey) {
-        throw buatError(
-            500,
-            'TMDB_API_KEY belum diatur di environment'
-        );
-    }
-
-    const url = new URL(TMDB_BASE + endpoint);
-
-    url.searchParams.set('api_key', apiKey);
-    url.searchParams.set('language', 'id-ID');
-
-    for (const [k, v] of Object.entries(params)) {
-        url.searchParams.set(k, v);
-    }
-
-    let resp;
-
-    try {
-        resp = await fetch(url, {
-            signal: AbortSignal.timeout(TMDB_TIMEOUT_MS)
-        });
-    } catch (e) {
-        if (e.name === 'TimeoutError' || e.name === 'AbortError') {
-            throw buatError(504, 'Permintaan ke TMDB melewati batas waktu 20 detik');
-        }
-        throw buatError(502, 'Gagal menghubungi server TMDB');
-    }
-
-    if (resp.status === 404) {
-        throw buatError(404, 'Data tidak ditemukan di TMDB');
-    }
-
-    if (resp.status === 401) {
-        throw buatError(500, 'API key TMDB tidak valid');
-    }
-
-    if (!resp.ok) {
-        throw buatError(
-            502,
-            `TMDB mengembalikan error ${resp.status}`
-        );
-    }
-
-    return resp.json();
-}
-
-// Mengambil informasi utama film dari respons TMDB
-function ringkasFilm(f) {
-    return {
-        tmdbId: f.id,
-        judul: f.title,
-        tanggalRilis: f.release_date || null,
-        ratingTMDB: f.vote_average,
-        sinopsis: f.overview,
-        poster: f.poster_path
-            ? TMDB_IMG + f.poster_path
-            : null
-    };
-}
-
-// Memetakan hasil pencarian/populer dan menyiapkan atribut review lokal.
-function petakanFilmPencarian(film) {
-    return {
-        ...ringkasFilm(film),
-        judulAsli: film.original_title || null,
-        jumlahReviewLokal: 0,
-        rataRataRatingLokal: null
-    };
-}
-
 // GET /tmdb/search?query=judul
 // Mencari film berdasarkan judul
 async function cariFilmTMDB(req, res, urlObj) {
@@ -276,38 +199,24 @@ async function cariFilmTMDB(req, res, urlObj) {
         );
     }
 
-    const hasil = await panggilTMDB('/search/movie', {
-        query: query.trim()
-    });
-
-    kirimJSON(
-        res,
-        200,
-        hasil.results.map(petakanFilmPencarian)
-    );
+    kirimJSON(res, 200, await tmdb.cariFilm(query.trim()));
 }
 
 // GET /tmdb/popular
 // Menampilkan daftar film populer dari TMDB
 async function filmPopulerTMDB(req, res) {
-    const hasil = await panggilTMDB('/movie/popular');
-
-    kirimJSON(
-        res,
-        200,
-        hasil.results.map(petakanFilmPencarian)
-    );
+    kirimJSON(res, 200, await tmdb.filmPopuler());
 }
 
 // GET /tmdb/movie/:id
 // Menampilkan detail film beserta review lokal yang judulnya cocok
 async function detailFilmTMDB(req, res, id) {
-    const film = await panggilTMDB(`/movie/${id}`);
+    const film = await tmdb.detailFilm(id);
 
     const reviews = await bacaData();
 
     const reviewLokal = reviews.filter(r =>
-        String(r.judulFilm).toLowerCase() === film.title.toLowerCase()
+        String(r.judulFilm).toLowerCase() === film.judul.toLowerCase()
     );
     const jumlahReviewLokal = reviewLokal.length;
     const rataRataRatingLokal = jumlahReviewLokal > 0
@@ -315,9 +224,7 @@ async function detailFilmTMDB(req, res, id) {
         : null;
 
     kirimJSON(res, 200, {
-        ...ringkasFilm(film),
-        genre: Array.isArray(film.genres) ? film.genres.map(g => g.name) : [],
-        durasiMenit: film.runtime || null,
+        ...film,
         jumlahReviewLokal,
         rataRataRatingLokal,
         reviewLokal
@@ -386,6 +293,24 @@ async function routerTMDB(req, res, urlObj, segmen) {
     }
 }
 
+// GET /weather?kota=Palu
+// Cuaca saat ini dari Open-Meteo
+async function cuacaKota(req, res, urlObj) {
+    if (req.method !== 'GET') {
+        res.setHeader('Allow', 'GET');
+        return kirimError(res, 405, `Method ${req.method} tidak didukung pada endpoint ini`);
+    }
+    const kota = urlObj.searchParams.get('kota');
+    if (!kota || kota.trim() === '') {
+        return kirimError(res, 400, 'Parameter kota wajib diisi, contoh: /weather?kota=Palu');
+    }
+    try {
+        kirimJSON(res, 200, await cuacaByKota(kota.trim()));
+    } catch (err) {
+        kirimError(res, err.statusCode || 500, err.message);
+    }
+}
+
 // =========================================================================
 // ROUTER UTAMA
 // =========================================================================
@@ -397,6 +322,10 @@ async function router(req, res) {
         // Endpoint TMDB
     if (segmen[0] === 'tmdb') {
         return routerTMDB(req, res, urlObj, segmen);
+    }
+
+    if (segmen[0] === 'weather' && segmen.length === 1) {
+        return cuacaKota(req, res, urlObj);
     }
 
     if (segmen[0] !== 'reviews' || segmen.length > 2) {
