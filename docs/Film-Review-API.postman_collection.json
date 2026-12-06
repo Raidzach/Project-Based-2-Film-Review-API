@@ -1,0 +1,166 @@
+{
+  "info": {
+    "name": "Film Review API - Kelompok 1",
+    "description": "Pengujian API Key, JWT, TMDB dan Open-Meteo",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000" },
+    { "key": "apiKey", "value": "ISI_API_KEY_LOKAL" },
+    { "key": "jwt", "value": "" },
+    { "key": "username", "value": "graselia" },
+    { "key": "password", "value": "ISI_PASSWORD_LOKAL" },
+    { "key": "kota", "value": "Palu" },
+    { "key": "movieId", "value": "550" }
+  ],
+  "item": [
+    {
+      "name": "Autentikasi",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "x-api-key", "value": "{{apiKey}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/register"
+          }
+        },
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  " const data = pm.response.json();",
+                  " if (data.token) pm.collectionVariables.set('jwt', data.token);",
+                  " else if (data.data && data.data.token) pm.collectionVariables.set('jwt', data.data.token);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "x-api-key", "value": "{{apiKey}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/login"
+          }
+        }
+      ]
+    },
+    {
+      "name": "TMDB",
+      "item": [
+        {
+          "name": "Search Film",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-api-key", "value": "{{apiKey}}" },
+              { "key": "Authorization", "value": "Bearer {{jwt}}" }
+            ],
+            "url": "{{baseUrl}}/tmdb/search?query=Inception"
+          }
+        },
+        {
+          "name": "Popular Film",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-api-key", "value": "{{apiKey}}" },
+              { "key": "Authorization", "value": "Bearer {{jwt}}" }
+            ],
+            "url": "{{baseUrl}}/tmdb/popular"
+          }
+        },
+        {
+          "name": "Detail Film",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-api-key", "value": "{{apiKey}}" },
+              { "key": "Authorization", "value": "Bearer {{jwt}}" }
+            ],
+            "url": "{{baseUrl}}/tmdb/movie/{{movieId}}"
+          }
+        },
+        {
+          "name": "TMDB Tanpa JWT",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-api-key", "value": "{{apiKey}}" }
+            ],
+            "url": "{{baseUrl}}/tmdb/popular"
+          }
+        },
+        {
+          "name": "TMDB API Key Salah",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-api-key", "value": "API_KEY_SALAH" },
+              { "key": "Authorization", "value": "Bearer {{jwt}}" }
+            ],
+            "url": "{{baseUrl}}/tmdb/popular"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Open-Meteo",
+      "item": [
+        {
+          "name": "Cuaca Berdasarkan Kota",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-api-key", "value": "{{apiKey}}" },
+              { "key": "Authorization", "value": "Bearer {{jwt}}" }
+            ],
+            "url": "{{baseUrl}}/weather?kota={{kota}}"
+          }
+        },
+        {
+          "name": "Cuaca Tanpa JWT",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-api-key", "value": "{{apiKey}}" }
+            ],
+            "url": "{{baseUrl}}/weather?kota={{kota}}"
+          }
+        },
+        {
+          "name": "Cuaca Kota Tidak Ditemukan",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-api-key", "value": "{{apiKey}}" },
+              { "key": "Authorization", "value": "Bearer {{jwt}}" }
+            ],
+            "url": "{{baseUrl}}/weather?kota=KotaTidakAda12345"
+          }
+        }
+      ]
+    }
+  ]
+}
