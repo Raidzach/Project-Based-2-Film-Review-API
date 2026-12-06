@@ -8,12 +8,17 @@ Putri Alma Rizki           _ F5512520077
 ========================================
 `);
 
+require('dotenv').config();
+
 const http = require('http');
 const fs = require('fs/promises');
 const path = require('path');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 const DATA_FILE = path.join(__dirname, 'data', 'reviews.json');
+const USERS_FILE = path.join(__dirname, 'data', 'users.json');
 
 // Konfigurasi TMDB (API key diambil dari environment variable TMDB_API_KEY)
 const TMDB_BASE = 'https://api.themoviedb.org/3';
@@ -49,6 +54,27 @@ async function bacaData() {
     } catch (error) {
         return [];
     }
+}
+
+async function bacaDataPengguna() {
+    try {
+        const data = await fs.readFile(USERS_FILE, 'utf8');
+        return JSON.parse(data);
+    } catch (error) {
+        if (error.code === 'ENOENT') {
+            return [];
+        }
+
+        throw error;
+    }
+}
+
+async function simpanDataPengguna(data) {
+    await fs.writeFile(
+        USERS_FILE,
+        JSON.stringify(data, null, 2),
+        'utf8'
+    );
 }
 
 async function simpanData(data) {
@@ -386,6 +412,217 @@ async function routerTMDB(req, res, urlObj, segmen) {
     }
 }
 
+
+ // =========================================================================
+ // HANDLER AUTENTIKASI PENGGUNA
+ // =========================================================================
+
+async function registrasiPengguna(req, res) {
+    try {
+        const input = await bacaBody(req);
+
+        if (!input || !input.username || !input.password) {
+            return kirimError(
+                res,
+                400,
+                'Username dan password wajib diisi'
+            );
+        }
+
+        const username = input.username.trim();
+
+        if (username.length < 3) {
+            return kirimError(
+                res,
+                400,
+                'Username minimal 3 karakter'
+            );
+        }
+
+        if (input.password.length < 8) {
+            return kirimError(
+                res,
+                400,
+                'Password minimal 8 karakter'
+            );
+        }
+
+        const pengguna = await bacaDataPengguna();
+
+        const sudahAda = pengguna.find(
+            item => item.username.toLowerCase() === username.toLowerCase()
+        );
+
+        if (sudahAda) {
+            return kirimError(
+                res,
+                409,
+                'Username sudah terdaftar'
+            );
+        }
+
+        const passwordHash = await bcrypt.hash(input.password, 10);
+
+        const penggunaBaru = {
+            id: pengguna.length > 0
+                ? pengguna[pengguna.length - 1].id + 1
+                : 1,
+            username: username,
+            passwordHash: passwordHash,
+            role: 'user'
+        };
+
+        pengguna.push(penggunaBaru);
+
+        await simpanDataPengguna(pengguna);
+
+        kirimJSON(res, 201, {
+            pesan: 'Registrasi berhasil',
+            pengguna: {
+                id: penggunaBaru.id,
+                username: penggunaBaru.username,
+                role: penggunaBaru.role
+            }
+        });
+
+    } catch (err) {
+        kirimError(
+            res,
+            err.statusCode || 500,
+            err.message
+        );
+    }
+}
+
+async function loginPengguna(req, res) {
+    try {
+        const input = await bacaBody(req);
+
+        if (!input || !input.username || !input.password) {
+            return kirimError(
+                res,
+                400,
+                'Username dan password wajib diisi'
+            );
+        }
+
+        const pengguna = await bacaDataPengguna();
+
+        const akun = pengguna.find(
+            item => item.username.toLowerCase() === input.username.trim().toLowerCase()
+        );
+
+        if (!akun) {
+            return kirimError(
+                res,
+                401,
+                'Username atau password salah'
+            );
+        }
+
+        const passwordCocok = await bcrypt.compare(
+            input.password,
+            akun.passwordHash
+        );
+
+        if (!passwordCocok) {
+            return kirimError(
+                res,
+                401,
+                'Username atau password salah'
+            );
+        }
+
+        const token = jwt.sign(
+            {
+                id: akun.id,
+                username: akun.username,
+                role: akun.role
+            },
+            process.env.JWT_SECRET,
+            {
+                expiresIn: process.env.JWT_EXPIRES_IN || '1h'
+            }
+        );
+
+        kirimJSON(res, 200, {
+            pesan: 'Login berhasil',
+            token: token,
+            pengguna: {
+                id: akun.id,
+                username: akun.username,
+                role: akun.role
+            }
+        });
+
+    } catch (err) {
+        kirimError(
+            res,
+            err.statusCode || 500,
+            err.message
+        );
+    }
+}
+
+
+ // =========================================================================
+ // JWT AUTHENTICATION
+ // =========================================================================
+
+function autentikasiJWT(req, res) {
+    const authHeader = req.headers['authorization'];
+
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+        kirimError(res, 401, 'Token JWT tidak ditemukan');
+        return false;
+    }
+
+    const token = authHeader.split(' ')[1];
+
+    try {
+        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+        req.pengguna = decoded;
+        return true;
+    } catch (error) {
+        kirimError(res, 401, 'Token JWT tidak valid atau kedaluwarsa');
+        return false;
+    }
+}
+
+// =========================================================================
+// ROLE AUTHORIZATION
+// =========================================================================
+
+function otorisasiRole(req, res, ...rolesDiizinkan) {
+    if (!req.pengguna || !rolesDiizinkan.includes(req.pengguna.role)) {
+        kirimError(res, 403, 'Anda tidak memiliki hak akses ke endpoint ini');
+        return false;
+    }
+
+    return true;
+}
+
+// =========================================================================
+// API KEY AUTHENTICATION
+// =========================================================================
+
+function validasiApiKey(req, res) {
+    const apiKey = req.headers['x-api-key'];
+    const apiKeyServer = process.env.API_KEY;
+
+    if (!apiKeyServer) {
+        kirimError(res, 500, 'API_KEY belum diatur di environment');
+        return false;
+    }
+
+    if (!apiKey || apiKey !== apiKeyServer) {
+        kirimError(res, 401, 'API Key tidak valid atau tidak ditemukan');
+        return false;
+    }
+
+    return true;
+}
+
 // =========================================================================
 // ROUTER UTAMA
 // =========================================================================
@@ -394,6 +631,68 @@ async function router(req, res) {
     const method = req.method;
     const segmen = urlObj.pathname.split('/').filter(Boolean);
 
+    // Pemeriksaan API Key untuk seluruh endpoint API
+    if (!validasiApiKey(req, res)) {
+        return;
+    }
+
+    // Endpoint autentikasi pengguna
+    if (segmen[0] === 'register' && segmen.length === 1) {
+        if (method === 'POST') {
+            return registrasiPengguna(req, res);
+        }
+
+        res.setHeader('Allow', 'POST');
+        return kirimError(res, 405, `Method ${method} tidak didukung pada endpoint ini`);
+    }
+
+    if (segmen[0] === 'login' && segmen.length === 1) {
+        if (method === 'POST') {
+            return loginPengguna(req, res);
+        }
+
+        res.setHeader('Allow', 'POST');
+        return kirimError(res, 405, `Method ${method} tidak didukung pada endpoint ini`);
+    }
+
+    // =========================================================================
+    // ADMIN USERS
+    // =========================================================================
+
+    if (segmen[0] === 'admin' && segmen[1] === 'users' && segmen.length === 2) {
+
+        // Pemeriksaan JWT
+        if (!autentikasiJWT(req, res)) {
+            return;
+        }
+
+        // Hanya Role admin yang diizinkan
+        if (!otorisasiRole(req, res, 'admin')) {
+            return;
+        }
+
+        if (method === 'GET') {
+            const pengguna = await bacaDataPengguna();
+
+            // Jangan kirim passwordHash ke client
+            const daftarPengguna = pengguna.map(akun => ({
+                id: akun.id,
+                username: akun.username,
+                role: akun.role
+            }));
+
+            return kirimJSON(res, 200, daftarPengguna);
+        }
+
+        res.setHeader('Allow', 'GET');
+        return kirimError(res, 405, `Method ${method} tidak didukung pada endpoint ini`);
+    }
+    // Pemeriksaan JWT untuk endpoint review
+    if (segmen[0] === 'reviews') {
+        if (!autentikasiJWT(req, res)) {
+            return;
+        }
+    }
         // Endpoint TMDB
     if (segmen[0] === 'tmdb') {
         return routerTMDB(req, res, urlObj, segmen);
