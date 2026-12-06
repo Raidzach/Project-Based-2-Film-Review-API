@@ -91,6 +91,22 @@ Request ke TMDB menggunakan API Key yang disimpan dalam environment variable `TM
 
 Permintaan ke TMDB memiliki batas waktu 20 detik untuk mencegah request berjalan terlalu lama.
 
+### 6. Integrasi Open-Meteo API
+
+Aplikasi terintegrasi dengan Open-Meteo API untuk memperoleh informasi cuaca berdasarkan nama kota.
+
+Fitur Open-Meteo meliputi:
+- Pencarian lokasi berdasarkan nama kota menggunakan Geocoding API.
+- Menampilkan informasi cuaca saat ini berdasarkan koordinat lokasi.
+- Menampilkan nama kota dan negara.
+- Menampilkan koordinat latitude dan longitude.
+- Menampilkan waktu pengambilan data cuaca.
+- Menampilkan suhu dalam derajat Celsius.
+- Menampilkan kecepatan angin dalam km/jam.
+- Menampilkan kode cuaca dari Open-Meteo.
+
+Open-Meteo merupakan public API yang tidak memerlukan API Key. Request menggunakan batas waktu 10 detik untuk mencegah proses berjalan terlalu lama.
+
 ## Persyaratan
 
 Sebelum menjalankan aplikasi, pastikan perangkat telah memiliki:
@@ -217,6 +233,16 @@ Field yang digunakan untuk menambahkan atau memperbarui review:
 | GET | `/tmdb/movie/:id` | Menampilkan detail film berdasarkan ID TMDB |
 
 Endpoint detail film TMDB juga menampilkan review lokal yang judulnya sesuai dengan judul film, jumlah review lokal, dan rata-rata rating lokal.
+
+### Open-Meteo
+
+| Method | Endpoint | Fungsi |
+|---|---|---|
+| GET | `/weather?kota=Palu` | Menampilkan informasi cuaca saat ini berdasarkan nama kota |
+
+Endpoint cuaca dilindungi API Key dan JWT. Parameter `kota` wajib diisi. Server menggunakan Open-Meteo Geocoding API untuk mendapatkan koordinat kota, kemudian mengambil data cuaca berdasarkan koordinat tersebut.
+
+Jika kota tidak ditemukan, server mengembalikan HTTP 404.
 
 ## Dokumentasi Keamanan API
 
@@ -360,6 +386,11 @@ Pengujian endpoint dilakukan menggunakan Postman dan PowerShell dengan beberapa 
 15. Memastikan review yang telah dihapus tidak dapat ditemukan kembali.
 16. Menguji fitur pencarian film melalui TMDB API.
 17. Menguji fitur daftar film populer dan detail film melalui TMDB API.
+18. Menguji integrasi Open-Meteo berdasarkan nama kota.
+19. Menguji endpoint cuaca menggunakan token JWT yang valid.
+20. Menguji endpoint cuaca tanpa token JWT.
+21. Menguji endpoint cuaca menggunakan API Key yang tidak valid.
+22. Menguji pencarian kota yang tidak ditemukan pada Open-Meteo.
 
 Pengujian dilakukan untuk memastikan endpoint berjalan sesuai fungsi serta mekanisme keamanan, autentikasi, dan otorisasi dapat diterapkan dengan baik.
 
