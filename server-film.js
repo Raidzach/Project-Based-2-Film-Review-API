@@ -11,6 +11,7 @@ Putri Alma Rizki
 const http = require('http');
 const fs = require('fs/promises');
 const path = require('path');
+const { handleApi } = require('./src/api');
 
 const PORT = 3000;
 const DATA_FILE = path.join(__dirname, 'data', 'reviews.json');
@@ -432,7 +433,8 @@ async function router(req, res) {
 const server = http.createServer(async (req, res) => {
     console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
     try {
-        await router(req, res);
+        if (await handleApi(req, res)) return;   // /v1, /v2, /graphql
+        await router(req, res);                  // /reviews, /tmdb
     } catch (err) {
         console.error(err);
         kirimError(res, 500, 'Terjadi kesalahan internal pada server');
